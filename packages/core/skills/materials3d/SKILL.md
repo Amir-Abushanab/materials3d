@@ -219,7 +219,9 @@ is a no-op that resolves true. `recenterTilt()` re-takes the neutral pose after 
   `onReady`, or the studio's Save still. Same config and same `time` always give the same pixels.
 - Fallback stays on the poster permanently: `onFallback(reason)` with `no-webgl`,
   `software-renderer`, `reduced-motion` (with `reducedMotionBehavior: "poster"`), `save-data`,
-  `small-viewport` (below `minSizeForWebGL`), `context-lost` (twice), `load-error`.
+  `small-viewport` (below `minSizeForWebGL`, measured at upgrade once the container has a box,
+  so a shell inside a `display: none` parent waits rather than reading 0), `context-lost`
+  (twice), `load-error`.
   `onStateChange`: `poster`, `loading`, `running`, `fallback`.
 - `webgl="auto"` upgrades only onto a GPU. A software rasterizer (SwiftShader, llvmpipe) keeps the
   poster and reports `software-renderer`: four passes per frame on the CPU costs seconds of blocked

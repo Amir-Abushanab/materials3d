@@ -84,6 +84,10 @@ export interface MaterialOptions<R extends RendererKind = "webgl"> {
    * Stay a poster when the container's shorter side is below this many CSS pixels. Default 0
    * (off). Worth setting for a hero: four passes at phone DPR is a real cost, and a still frame
    * of a glass composition loses far less than a still frame of, say, a video would.
+   *
+   * Measured when the scene is about to upgrade (after the `lazy` wait), not at mount, and only
+   * once the container has a box: one that is not laid out yet (inside a `display: none`
+   * ancestor, a closed tab or carousel slide) is waited for, not read as 0 and given up on.
    */
   minSizeForWebGL?: number;
   /** Poster→canvas crossfade duration (ms). Default 300. */
@@ -196,6 +200,7 @@ export function createMaterialsImpl<R extends RendererKind = "webgl">(
   /** enableTilt() called before the upgrade — replayed once the renderer exists (see MaterialHandle). */
   let tiltRequested = false;
   let io: IntersectionObserver | null = null;
+  let ro: ResizeObserver | null = null;
   let lostTimer: ReturnType<typeof setTimeout> | undefined;
   let lossCount = 0;
 
@@ -284,6 +289,28 @@ export function createMaterialsImpl<R extends RendererKind = "webgl">(
     }
   }
 
+  /**
+   * The small-viewport gate, read off the box the scene would actually render into. A container
+   * with no box yet is not a small viewport, it is one that has not been laid out: a shell mounted
+   * inside a `display: none` ancestor (a closed carousel slide, a collapsed panel) reads 0 at
+   * mount, and measuring it then gave up for good on a box that opens at full size a moment later.
+   * Wait for the first real size instead, then measure that.
+   */
+  function checkSize(next: () => void): void {
+    if (aborted) return;
+    if (minSizeForWebGL <= 0) return next();
+    const side = minSide(container);
+    if (side > 0) return side < minSizeForWebGL ? fallback("small-viewport") : next();
+    if (typeof ResizeObserver === "undefined") return fallback("small-viewport");
+    ro = new ResizeObserver(() => {
+      if (minSide(container) === 0) return;
+      ro?.disconnect();
+      ro = null;
+      checkSize(next);
+    });
+    ro.observe(container);
+  }
+
   function probeAndUpgrade(): void {
     if (aborted) return;
     if (webgl === "auto") {
@@ -304,23 +331,21 @@ export function createMaterialsImpl<R extends RendererKind = "webgl">(
     if (respectReducedMotion && reducedMotionBehavior === "poster" && prefersReducedMotion()) {
       return fallback("reduced-motion");
     }
-    if (minSizeForWebGL > 0 && minSide(container) < minSizeForWebGL) {
-      return fallback("small-viewport");
-    }
+    // The size gate is NOT here: it runs when the scene is about to upgrade, see checkSize.
     if (lazy && typeof IntersectionObserver !== "undefined") {
       io = new IntersectionObserver(
         (entries) => {
           if (entries.some((e) => e.isIntersecting)) {
             io?.disconnect();
             io = null;
-            probeAndUpgrade();
+            checkSize(probeAndUpgrade);
           }
         },
         { rootMargin },
       );
       io.observe(container);
     } else {
-      probeAndUpgrade();
+      checkSize(probeAndUpgrade);
     }
   }
 
@@ -372,6 +397,8 @@ export function createMaterialsImpl<R extends RendererKind = "webgl">(
       aborted = true;
       io?.disconnect();
       io = null;
+      ro?.disconnect();
+      ro = null;
       clearTimeout(lostTimer);
       teardownRenderer();
       poster?.remove();

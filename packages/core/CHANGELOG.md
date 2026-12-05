@@ -1,5 +1,11 @@
 # @materials3d/core
 
+## 0.6.3
+
+### Patch Changes
+
+- [#27](https://github.com/Amir-Abushanab/materials3d/pull/27) [`7c4e056`](https://github.com/Amir-Abushanab/materials3d/commit/7c4e056e19fe3ba0ae0ec436acda6d3ec22fb973) Thanks [@Amir-Abushanab](https://github.com/Amir-Abushanab)! - `minSizeForWebGL` (`min-size` on the element) is now measured when the scene is about to upgrade, after the `lazy` wait, and only once the container has a box. A shell mounted inside a `display: none` parent (a closed carousel slide or tab) used to read its size as 0 at mount and fall back to the poster for good; it now waits for the container to be laid out and measures that.
+
 ## 0.6.2
 
 ### Patch Changes

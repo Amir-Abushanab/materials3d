@@ -1,5 +1,12 @@
 # @materials3d/element
 
+## 0.6.3
+
+### Patch Changes
+
+- Updated dependencies [[`7c4e056`](https://github.com/Amir-Abushanab/materials3d/commit/7c4e056e19fe3ba0ae0ec436acda6d3ec22fb973)]:
+  - @materials3d/core@0.6.3
+
 ## 0.6.2
 
 ### Patch Changes

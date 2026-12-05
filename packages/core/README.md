@@ -32,7 +32,9 @@ handle.destroy();
 
 It stays on the poster on no WebGL, Save-Data, reduced motion (with
 `reducedMotionBehavior: "poster"`), a container smaller than `minSizeForWebGL`, repeated context
-loss, or a failed engine fetch. `onFallback(reason)` says which.
+loss, or a failed engine fetch. `onFallback(reason)` says which. The size is measured when the
+scene is about to upgrade, once the container has a box, so a shell mounted inside a hidden
+parent waits for it to open instead of reading 0.
 
 Options: `poster`, `posterFit` (`fill`, `cover`, `contain`), `lazy`, `rootMargin`, `webgl`
 (`auto`, `force`, `off`), `respectReducedMotion`, `reducedMotionBehavior` (`static`, `poster`),

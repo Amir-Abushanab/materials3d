@@ -1,5 +1,12 @@
 # @materials3d/react
 
+## 0.6.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @materials3d/core@0.6.4
+
 ## 0.6.3
 
 ### Patch Changes

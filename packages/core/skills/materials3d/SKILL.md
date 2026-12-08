@@ -11,7 +11,7 @@ description: >
 metadata:
   type: core
   library: "@materials3d/core"
-  library_version: "0.6.3"
+  library_version: "0.6.4"
 sources:
   - "Amir-Abushanab/materials3d:README.md"
   - "Amir-Abushanab/materials3d:packages/core/README.md"

@@ -21,7 +21,46 @@ const ElementBase: typeof HTMLElement =
     : (function Materials3DElementBase() {} as unknown as typeof HTMLElement);
 
 /**
- * `<materials-3d>`: the framework-agnostic drop-in (Vue/Svelte/plain HTML). Light DOM, `display:block`.
+ * Each document's `:host { display: block }` sheet, the element's default display (see
+ * `#styleHost`). A `:host` rule is the weakest thing an author stylesheet can say about an
+ * element: the cascade settles a shadow tree against the tree outside it before it compares
+ * layers, specificity or order, and for normal declarations the outside wins. So any page rule
+ * that sets `display` beats it, a plain `materials-3d { display: none }`, a `:where()` one and one
+ * in an `@layer` (Tailwind 4's `hidden`) included, and an element nothing styles is still a block.
+ *
+ * It replaced an inline `display: block`, which beat every one of those: a stylesheet that hid the
+ * element to hold back its lazy start never applied, and the scene mounted while hidden. A rule in
+ * a sheet adopted by the document would not have been enough either: it outranks any author rule
+ * in a layer, and one of zero specificity.
+ *
+ * Constructed and adopted rather than a `<style>` element, which a strict CSP `style-src` blocks.
+ * One per document, because a constructed sheet can only be adopted in the document it was made
+ * for. Null where the browser has no constructable stylesheets (Safari before 16.4) or the
+ * document has no window.
+ */
+const hostSheets = new WeakMap<Document, CSSStyleSheet | null>();
+
+function hostSheet(doc: Document): CSSStyleSheet | null {
+  let sheet = hostSheets.get(doc);
+  if (sheet === undefined) {
+    sheet = null;
+    try {
+      const view = doc.defaultView;
+      if (view && "adoptedStyleSheets" in view.ShadowRoot.prototype) {
+        sheet = new view.CSSStyleSheet();
+        sheet.replaceSync(":host{display:block}");
+      }
+    } catch {
+      sheet = null;
+    }
+    hostSheets.set(doc, sheet);
+  }
+  return sheet;
+}
+
+/**
+ * `<materials-3d>`: the framework-agnostic drop-in (Vue/Svelte/plain HTML). Renders into its light
+ * DOM, and is `display: block` unless the page's CSS says otherwise (see `hostSheet`).
  *
  * Config attributes: `config` (JSON), `src` (URL to a config JSON), `preset` (name) and
  * `transparent` (drop the backdrop; `"false"` or `"0"` keeps it), merged in that order, each one
@@ -56,6 +95,13 @@ export class Materials3DElement extends ElementBase {
   #preset: { name: string; make: () => Partial<SceneConfig> } | null = null;
   /** The last `src` fetched successfully; a failed fetch is not cached, so the next update retries. */
   #src: { url: string; config: Partial<SceneConfig> } | null = null;
+  /**
+   * The shadow root that carries the `:host` default: one slot and nothing else, so everything the
+   * element renders stays in the light DOM, where the page's CSS reaches it as before. Closed, so
+   * `shadowRoot` still reads null. Made on the first connect that has a sheet to adopt; null when
+   * the markup had already given the element a shadow root.
+   */
+  #root?: ShadowRoot | null;
 
   /** The live shell handle (null before connect / after disconnect). */
   get handle(): MaterialHandle | null {
@@ -93,8 +139,31 @@ export class Materials3DElement extends ElementBase {
   }
 
   connectedCallback(): void {
-    if (!this.style.display) this.style.display = "block";
+    // The inline default is only the fallback now, for where the `:host` one can't be had, and it
+    // still never overrides a display the page set inline.
+    if (!this.#styleHost() && !this.style.display) this.style.display = "block";
     void this.#mount(++this.#mountId);
+  }
+
+  /**
+   * Put the `:host` default in place. On every connect, not just the first: moving the element to
+   * another document empties its shadow root's adopted sheets, and only a sheet made for that
+   * document can go back in. False where there is no sheet, or no shadow root of our own for it.
+   */
+  #styleHost(): boolean {
+    const sheet = hostSheet(this.ownerDocument);
+    if (!sheet) return false;
+    if (this.#root === undefined) {
+      try {
+        this.#root = this.attachShadow({ mode: "closed" });
+        this.#root.append(this.ownerDocument.createElement("slot"));
+      } catch {
+        this.#root = null; // a shadow root declared in the markup is already there
+      }
+    }
+    if (!this.#root) return false;
+    if (!this.#root.adoptedStyleSheets.includes(sheet)) this.#root.adoptedStyleSheets = [sheet];
+    return true;
   }
 
   disconnectedCallback(): void {

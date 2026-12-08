@@ -21,22 +21,37 @@ const ElementBase: typeof HTMLElement =
     : (function Materials3DElementBase() {} as unknown as typeof HTMLElement);
 
 /**
- * Each document's `:host { display: block }` sheet, the element's default display (see
- * `#styleHost`). A `:host` rule is the weakest thing an author stylesheet can say about an
- * element: the cascade settles a shadow tree against the tree outside it before it compares
- * layers, specificity or order, and for normal declarations the outside wins. So any page rule
- * that sets `display` beats it, a plain `materials-3d { display: none }`, a `:where()` one and one
- * in an `@layer` (Tailwind 4's `hidden`) included, and an element nothing styles is still a block.
+ * The element's own defaults, `display: block` and `position: relative`, as `:host` rules in a
+ * shadow root of its own (see `#styleHost`). A `:host` rule is the weakest thing an author
+ * stylesheet can say about an element: the cascade settles a shadow tree against the tree outside
+ * it before it compares layers, specificity or order, and for normal declarations the outside
+ * wins. So any page rule beats these, a plain `materials-3d { display: none }`, a `:where()` one
+ * and one in an `@layer` (Tailwind 4's `hidden`) included.
  *
- * It replaced an inline `display: block`, which beat every one of those: a stylesheet that hid the
- * element to hold back its lazy start never applied, and the scene mounted while hidden. A rule in
- * a sheet adopted by the document would not have been enough either: it outranks any author rule
+ * The display rule skips a host with `hidden`. Origin is settled before any of that, and these are
+ * author rules, so a bare `:host { display: block }` beats the user agent's `[hidden]` rule and the
+ * attribute stops hiding the element. `until-found` keeps its box in the user agent's own sheet
+ * (only the contents are hidden, through `content-visibility`), so it keeps the block here too.
+ *
+ * The position rule is the shell's positioning context (the poster overlays the canvas). Without
+ * it the shell finds a static container and writes an inline `position: relative`, which no page
+ * rule can undo afterwards.
+ *
+ * These replaced an inline `display: block`, which beat every page rule: a stylesheet that hid the
+ * element to hold back its lazy start never applied, and the scene mounted while hidden. Rules in
+ * a sheet adopted by the document would not have been enough either: they outrank any author rule
  * in a layer, and one of zero specificity.
- *
- * Constructed and adopted rather than a `<style>` element, which a strict CSP `style-src` blocks.
- * One per document, because a constructed sheet can only be adopted in the document it was made
- * for. Null where the browser has no constructable stylesheets (Safari before 16.4) or the
- * document has no window.
+ */
+const HOST_CSS = `
+:host(:not([hidden])), :host([hidden="until-found" i]) { display: block }
+:host { position: relative }
+`;
+
+/**
+ * Each document's sheet of {@link HOST_CSS}. Constructed and adopted rather than a `<style>`
+ * element, which a strict CSP `style-src` blocks. One per document, because a constructed sheet
+ * can only be adopted in the document it was made for. Null where the browser has no
+ * constructable stylesheets (Safari before 16.4) or the document has no window.
  */
 const hostSheets = new WeakMap<Document, CSSStyleSheet | null>();
 
@@ -48,7 +63,7 @@ function hostSheet(doc: Document): CSSStyleSheet | null {
       const view = doc.defaultView;
       if (view && "adoptedStyleSheets" in view.ShadowRoot.prototype) {
         sheet = new view.CSSStyleSheet();
-        sheet.replaceSync(":host{display:block}");
+        sheet.replaceSync(HOST_CSS);
       }
     } catch {
       sheet = null;
@@ -58,9 +73,21 @@ function hostSheet(doc: Document): CSSStyleSheet | null {
   return sheet;
 }
 
+/** The tag importing the package defines. */
+const TAG = "materials-3d";
+
+/**
+ * Marks the element classes this package defines, `Materials3DElement` and the subclasses
+ * `register` makes, so `register` can tell a tag that already holds this element from one that
+ * another element took. A global symbol, so a second copy of the package on the page (another
+ * bundle, another version) counts as this element too.
+ */
+const BRAND = Symbol.for("@materials3d/element");
+
 /**
  * `<materials-3d>`: the framework-agnostic drop-in (Vue/Svelte/plain HTML). Renders into its light
- * DOM, and is `display: block` unless the page's CSS says otherwise (see `hostSheet`).
+ * DOM, and is `display: block` (unless `hidden`) and `position: relative` until the page's CSS says
+ * otherwise (see `HOST_CSS`).
  *
  * Config attributes: `config` (JSON), `src` (URL to a config JSON), `preset` (name) and
  * `transparent` (drop the backdrop; `"false"` or `"0"` keeps it), merged in that order, each one
@@ -78,6 +105,8 @@ function hostSheet(doc: Document): CSSStyleSheet | null {
  * renderer) and `materials3d-fallback` (detail = reason).
  */
 export class Materials3DElement extends ElementBase {
+  static readonly [BRAND] = true;
+
   static get observedAttributes(): string[] {
     return [...LIVE_ATTRIBUTES];
   }
@@ -96,7 +125,7 @@ export class Materials3DElement extends ElementBase {
   /** The last `src` fetched successfully; a failed fetch is not cached, so the next update retries. */
   #src: { url: string; config: Partial<SceneConfig> } | null = null;
   /**
-   * The shadow root that carries the `:host` default: one slot and nothing else, so everything the
+   * The shadow root that carries the `:host` rules: one slot and nothing else, so everything the
    * element renders stays in the light DOM, where the page's CSS reaches it as before. Closed, so
    * `shadowRoot` still reads null. Made on the first connect that has a sheet to adopt; null when
    * the markup had already given the element a shadow root.
@@ -139,14 +168,15 @@ export class Materials3DElement extends ElementBase {
   }
 
   connectedCallback(): void {
-    // The inline default is only the fallback now, for where the `:host` one can't be had, and it
-    // still never overrides a display the page set inline.
+    // Where the `:host` rules can't be had, the old inline display stands in (and the shell writes
+    // its inline position, as before). It still never overrides a display the page set inline, and
+    // as before it does not give way to `hidden`.
     if (!this.#styleHost() && !this.style.display) this.style.display = "block";
     void this.#mount(++this.#mountId);
   }
 
   /**
-   * Put the `:host` default in place. On every connect, not just the first: moving the element to
+   * Put the `:host` rules in place. On every connect, not just the first: moving the element to
    * another document empties its shadow root's adopted sheets, and only a sheet made for that
    * document can go back in. False where there is no sheet, or no shadow root of our own for it.
    */
@@ -289,15 +319,47 @@ function parseJson(json: string | null): Partial<SceneConfig> {
   }
 }
 
-/** Define the element (idempotent, SSR/Node-import-safe). */
-export function register(tag = "materials-3d"): void {
-  if (typeof window === "undefined" || typeof customElements === "undefined") return;
-  if (!customElements.get(tag)) customElements.define(tag, Materials3DElement);
+/** Under Node (SSR) there is no registry, and the element is never defined there. */
+const hasRegistry = (): boolean =>
+  typeof window !== "undefined" && typeof customElements !== "undefined";
+
+/**
+ * Define the element under `tag` unless the tag already holds it. Any tag but `<materials-3d>` gets
+ * a subclass of its own: a registry takes each constructor once, and importing the package gave
+ * `Materials3DElement` itself to `<materials-3d>`. Returns the constructor of another element
+ * that holds the tag instead, if one does.
+ */
+function define(tag: string): CustomElementConstructor | undefined {
+  const existing = customElements.get(tag);
+  if (existing) return BRAND in existing ? undefined : existing;
+  customElements.define(
+    tag,
+    tag === TAG ? Materials3DElement : class extends Materials3DElement {},
+  );
+  return undefined;
+}
+
+/**
+ * Define the element under `tag`. Importing the package already defines `<materials-3d>`, so this
+ * is for another tag name, which gets a subclass of its own. Idempotent: a tag that already holds
+ * this element, from this copy of the package or another, is left as it is. Throws when some other
+ * element holds the tag. A no-op under Node.
+ */
+export function register(tag = TAG): void {
+  if (!hasRegistry()) return;
+  const other = define(tag);
+  if (other) {
+    const name = other.name ? ` (${other.name})` : "";
+    throw new Error(
+      `@materials3d/element: <${tag}> is already defined by another element${name}; register this one under a different tag`,
+    );
+  }
 }
 
 // Self-register on import so a bare `import "@materials3d/element"` makes <materials-3d> work. Guarded so
-// importing under Node (SSR) is a no-op rather than a ReferenceError.
-register();
+// importing under Node (SSR) is a no-op rather than a ReferenceError, and quiet where another element
+// holds the tag already: an import must not throw, and register(tag) can still put this one elsewhere.
+if (hasRegistry()) define(TAG);
 
 declare global {
   interface HTMLElementTagNameMap {

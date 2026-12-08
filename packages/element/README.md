@@ -21,11 +21,18 @@ pnpm add @materials3d/element three
 ></materials-3d>
 ```
 
-Renders into its light DOM, and is `display: block` unless your CSS says otherwise: the default is a
-`:host` rule, which any page rule overrides, so a stylesheet can hide it with a plain
-`display: none` (and a hidden element's lazy start waits until it shows). Self-registering on import
-(guarded, so importing under Node during SSR is a no-op). Poster first and lazy, with three
-code-split out of the initial load. `register(tag)` registers the class under another tag name.
+Renders into its light DOM, and is `display: block` and `position: relative` unless your CSS says
+otherwise: both are `:host` rules, which any page rule overrides. A stylesheet's `display: none`
+hides it, as does the `hidden` attribute, and a hidden element's lazy start waits until it shows.
+The inline `display:block` above gives the element its height before the script has defined it
+(until then it is an inline box, which ignores `height`). An inline style beats every stylesheet,
+though, so where page CSS needs to hide the element, put that `display: block` in the stylesheet
+instead.
+
+Self-registering on import (guarded, so importing under Node during SSR is a no-op). Poster first
+and lazy, with three code-split out of the initial load. `register(tag)` defines the element under
+another tag name as well, as a subclass, since a registry takes each class only once. Calling it
+again for a tag that already has the element does nothing; a tag that another element holds throws.
 
 ## Attributes
 

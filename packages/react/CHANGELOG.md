@@ -1,5 +1,12 @@
 # @materials3d/react
 
+## 0.6.5
+
+### Patch Changes
+
+- Updated dependencies [[`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125)]:
+  - @materials3d/core@0.6.5
+
 ## 0.6.4
 
 ### Patch Changes

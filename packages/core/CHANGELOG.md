@@ -1,5 +1,11 @@
 # @materials3d/core
 
+## 0.6.5
+
+### Patch Changes
+
+- [#32](https://github.com/Amir-Abushanab/materials3d/pull/32) [`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125) Thanks [@Amir-Abushanab](https://github.com/Amir-Abushanab)! - The agent skill notes that `<materials-3d>`'s `display: block` and `position: relative` are `:host` rules any page CSS overrides, that `hidden` hides it, and that an inline `display` beats every stylesheet.
+
 ## 0.6.4
 
 No changes in this release.

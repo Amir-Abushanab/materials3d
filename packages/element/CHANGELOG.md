@@ -1,5 +1,17 @@
 # @materials3d/element
 
+## 0.6.5
+
+### Patch Changes
+
+- [#32](https://github.com/Amir-Abushanab/materials3d/pull/32) [`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125) Thanks [@Amir-Abushanab](https://github.com/Amir-Abushanab)! - `<materials-3d hidden>` hides the element again. The default display is a `:host` rule, and an author rule outranks the user agent's `[hidden] { display: none }` whatever tree it comes from, so since 0.6.4 the attribute did nothing (nor did it before, under the inline `display: block`). The rule now reads `:host(:not([hidden])), :host([hidden="until-found" i]) { display: block }`: any `hidden` value hides the element, and `hidden="until-found"` keeps its box as the user agent intends, with only the contents hidden. A hidden element's lazy start waits until it is shown.
+
+- [#32](https://github.com/Amir-Abushanab/materials3d/pull/32) [`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125) Thanks [@Amir-Abushanab](https://github.com/Amir-Abushanab)! - `<materials-3d>` takes its `position: relative` from a `:host` rule as well, so the shell no longer writes an inline `position: relative` on it when it mounts. Page CSS can give the element any position at any time; before, a rule that applied after mount (a class added later, a media query) lost to the inline style. The poster still overlays the canvas exactly. Containers that are not the element, such as the React wrapper's `<div>`, still get the shell's inline position when they are static.
+
+- [#32](https://github.com/Amir-Abushanab/materials3d/pull/32) [`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125) Thanks [@Amir-Abushanab](https://github.com/Amir-Abushanab)! - `register(tag)` works for a tag other than `materials-3d`. It threw `NotSupportedError`, because importing the package had already defined the same class as `<materials-3d>` and a registry takes each class only once; any other tag now gets a subclass of its own. Calling it again for a tag that already has the element, from this copy of the package or another, does nothing, and a tag some other element holds throws an error that names it. Importing the package still defines `<materials-3d>`, and stays quiet where another element holds that tag already.
+- Updated dependencies [[`81c40d6`](https://github.com/Amir-Abushanab/materials3d/commit/81c40d612e4770fd7081c8c02e267f7f304d6125)]:
+  - @materials3d/core@0.6.5
+
 ## 0.6.4
 
 ### Patch Changes

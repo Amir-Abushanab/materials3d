@@ -21,9 +21,11 @@ pnpm add @materials3d/element three
 ></materials-3d>
 ```
 
-Light DOM, `display: block`, self-registering on import (guarded, so importing under Node during
-SSR is a no-op). Poster first and lazy, with three code-split out of the initial load. `register(tag)`
-registers the class under another tag name.
+Renders into its light DOM, and is `display: block` unless your CSS says otherwise: the default is a
+`:host` rule, which any page rule overrides, so a stylesheet can hide it with a plain
+`display: none` (and a hidden element's lazy start waits until it shows). Self-registering on import
+(guarded, so importing under Node during SSR is a no-op). Poster first and lazy, with three
+code-split out of the initial load. `register(tag)` registers the class under another tag name.
 
 ## Attributes
 

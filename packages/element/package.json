@@ -45,10 +45,15 @@
   },
   "scripts": {
     "build": "tsdown",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@materials3d/core": "workspace:^"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@types/three": ">=0.180",

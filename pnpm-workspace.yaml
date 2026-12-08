@@ -32,3 +32,9 @@ packageExtensions:
 # `pnpm install --frozen-lockfile` re-checks every lockfile entry against it, so a lockfile
 # resolved without it fails until it is re-resolved.
 minimumReleaseAge: 10080
+
+permissions:
+  "@materials3d/core":
+    skills: true
+  tsdown:
+    skills: false

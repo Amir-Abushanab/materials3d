@@ -261,6 +261,10 @@ poster.
 
 - `three` is a peer: install it (`>=0.180 <1`), plus `@types/three` for TypeScript.
 - The container needs a size; the scene fills it. Give it a height or an `aspect-ratio`.
+- `<materials-3d>` is `display: block` and `position: relative` from `:host` rules that any page
+  CSS overrides, and the `hidden` attribute hides it. An inline `style="display:block"` (as in the
+  quick start, where it holds the element's height before its script runs) beats every stylesheet,
+  so when page CSS has to hide the element, set `display: block` in the stylesheet instead.
 - Colours are hex strings in display space. Do not hand a `THREE.Color` to a uniform; it is
   linear and reads washed out.
 - `material.path` is half the optical path (a rod's radius, half a disc's thickness), not a size.

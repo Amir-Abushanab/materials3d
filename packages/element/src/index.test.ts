@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Materials3DElement } from "./index";
+import { Materials3DElement, register } from "./index";
 
 // jsdom resolves the whole cascade, shadow trees, `@layer` and adopted sheets included, so these
 // read the computed `display` the way a browser does. `webgl="off"` keeps every element a poster:
@@ -26,8 +26,15 @@ function pageStyle(css: string): void {
   document.head.append(style);
 }
 
-const display = (el: Element): string =>
-  (el.ownerDocument.defaultView ?? window).getComputedStyle(el).display;
+const computed = (el: Element): CSSStyleDeclaration =>
+  (el.ownerDocument.defaultView ?? window).getComputedStyle(el);
+const display = (el: Element): string => computed(el).display;
+
+const POSTER = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+/** The shell has mounted once it has put up the poster. */
+const mounted = (el: Element): Promise<void> =>
+  vi.waitFor(() => expect(el.querySelector("img[data-materials3d-poster]")).not.toBeNull());
 
 afterEach(() => {
   document.head.replaceChildren();
@@ -81,6 +88,28 @@ describe("<materials-3d> display", () => {
     expect(display(el)).toBe("flex");
   });
 
+  it.each([
+    ["present", ""],
+    ["set to any value but until-found", "false"],
+  ])("is hidden by the hidden attribute when it is %s", (_, value) => {
+    const el = scene();
+    el.setAttribute("hidden", value);
+    document.body.append(el);
+    expect(display(el)).toBe("none");
+    el.removeAttribute("hidden");
+    expect(display(el)).toBe("block");
+  });
+
+  it.each(["until-found", "Until-Found"])(
+    'keeps its box with hidden="%s", as the user agent does',
+    (value) => {
+      const el = scene();
+      el.setAttribute("hidden", value);
+      document.body.append(el);
+      expect(display(el)).toBe("block");
+    },
+  );
+
   it("works inside another component's shadow root, whose own styles still win", () => {
     const outer = document.createElement("div");
     const root = outer.attachShadow({ mode: "open" });
@@ -104,10 +133,10 @@ describe("<materials-3d> display", () => {
 
   it("keeps what it renders in the light DOM", async () => {
     const el = scene();
-    el.setAttribute("poster", "data:image/gif;base64,R0lGODlhAQABAAAAACw=");
+    el.setAttribute("poster", POSTER);
     document.body.append(el);
     expect(el.shadowRoot).toBeNull();
-    await vi.waitFor(() => expect(el.querySelector("img[data-materials3d-poster]")).not.toBeNull());
+    await mounted(el);
   });
 
   it("is a block again after it moves to another document", () => {
@@ -118,13 +147,77 @@ describe("<materials-3d> display", () => {
     expect(el.style.display).toBe("");
   });
 
-  it("falls back to the inline default without constructable stylesheets", () => {
+  it("falls back to the inline defaults without constructable stylesheets", async () => {
     const view = frame();
     // What a browser without them (Safari before 16.4) offers: no `adoptedStyleSheets` to set.
     delete (view.ShadowRoot.prototype as Partial<ShadowRoot>).adoptedStyleSheets;
     const el = scene();
+    el.setAttribute("poster", POSTER);
     view.document.body.append(el);
     expect(el.style.display).toBe("block");
     expect(display(el)).toBe("block");
+    await mounted(el);
+    expect(el.style.position).toBe("relative"); // the shell's, on a static container
+  });
+});
+
+describe("<materials-3d> position", () => {
+  it("is relative from its own sheet, so the shell writes no inline position", async () => {
+    const el = scene();
+    el.setAttribute("poster", POSTER);
+    document.body.append(el);
+    expect(computed(el).position).toBe("relative");
+    await mounted(el);
+    expect(el.style.position).toBe("");
+    expect(computed(el).position).toBe("relative");
+  });
+
+  it("takes a position the page sets, after it mounted too", async () => {
+    pageStyle("materials-3d.pinned { position: fixed }");
+    const el = scene();
+    el.setAttribute("poster", POSTER);
+    document.body.append(el);
+    await mounted(el);
+    el.classList.add("pinned");
+    expect(computed(el).position).toBe("fixed");
+  });
+});
+
+describe("register", () => {
+  it("leaves <materials-3d>, which the import defined, as it is", () => {
+    expect(customElements.get("materials-3d")).toBe(Materials3DElement);
+    expect(() => register()).not.toThrow();
+    expect(customElements.get("materials-3d")).toBe(Materials3DElement);
+  });
+
+  it("defines a subclass under another tag, once", () => {
+    register("x-glass");
+    const XGlass = customElements.get("x-glass");
+    expect(XGlass).not.toBe(Materials3DElement);
+    expect(XGlass?.prototype).toBeInstanceOf(Materials3DElement);
+    expect(() => register("x-glass")).not.toThrow();
+    expect(customElements.get("x-glass")).toBe(XGlass);
+    const el = scene("x-glass");
+    document.body.append(el);
+    expect(el).toBeInstanceOf(Materials3DElement);
+    expect(display(el)).toBe("block");
+  });
+
+  it("throws a clear error for a tag another element holds", () => {
+    customElements.define("other-scene", class OtherScene extends HTMLElement {});
+    expect(() => register("other-scene")).toThrow(
+      /<other-scene> is already defined by another element \(OtherScene\)/,
+    );
+  });
+
+  it("leaves a tag that another copy of the package defined as it is", () => {
+    const brand = Symbol.for("@materials3d/element");
+    customElements.define(
+      "copied-scene",
+      class extends HTMLElement {
+        static readonly [brand] = true;
+      },
+    );
+    expect(() => register("copied-scene")).not.toThrow();
   });
 });

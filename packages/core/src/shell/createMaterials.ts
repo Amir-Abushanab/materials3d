@@ -266,8 +266,12 @@ export function createMaterialsImpl<R extends RendererKind = "webgl">(
     // Never rejects, so a mesh that will not load costs a frame of placeholder, not the scene.
     await core.preloadMeshes(full);
     if (aborted) return;
-    const rendererOptions: MaterialRendererOptions = { respectReducedMotion };
+    // precompile: frames wait for the shaders to compile in the background (precompile() below).
+    const rendererOptions: MaterialRendererOptions = { respectReducedMotion, precompile: true };
     renderer = new core.MaterialRenderer(container, full, rendererOptions);
+    const made = renderer as { precompile?: () => Promise<void> };
+    if (made.precompile) await made.precompile();
+    if (aborted) return;
     const canvas = renderer.canvas;
     canvas.addEventListener("webglcontextlost", onContextLost, false);
     canvas.addEventListener("webglcontextrestored", onContextRestored, false);

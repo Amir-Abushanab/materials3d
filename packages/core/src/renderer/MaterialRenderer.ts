@@ -118,6 +118,13 @@ import {
 export interface MaterialRendererOptions {
   /** Freeze to a single static frame when the user has asked for reduced motion. Default true. */
   respectReducedMotion?: boolean;
+  /**
+   * Hold every frame until {@link MaterialRenderer.precompile} has compiled the shaders in the
+   * background. Without it a first frame on a cold shader cache (a first visit, a browser or driver
+   * update) waits for every shader to link, holding the page's frames. `createMaterials` and
+   * `<materials-3d>` set it; a renderer constructed directly draws at once, as before. Default false.
+   */
+  precompile?: boolean;
   /** Render into this canvas instead of creating one inside the container. */
   canvas?: HTMLCanvasElement;
   /** Keep the drawing buffer readable so `captureImage` works. Default true, poster capture is
@@ -439,6 +446,8 @@ export class MaterialRenderer implements Engine {
     options: MaterialRendererOptions = {},
   ) {
     this.container = container;
+    // Nothing drawn until precompile() has compiled what a frame needs (see `precompile`).
+    this.held = options.precompile ?? false;
     this.config = ensureSceneConfig(config);
     this.respectReducedMotion = options.respectReducedMotion ?? true;
     this.distance = this.config.camera.distance;
@@ -2771,8 +2780,76 @@ export class MaterialRenderer implements Engine {
     }
   }
 
+  /** Frames held until precompile() is done (`MaterialRendererOptions.precompile`). */
+  private held = false;
+  /** precompile()'s recorded frame: the one frame that runs while frames are held. */
+  private recording = false;
+
+  /**
+   * Compiles the shaders a frame draws without waiting on them, then draws. A frame runs once with a
+   * renderer that records each draw (what, with which camera, into which target) instead of drawing,
+   * so every program compiled here is the one the real frame asks for; they compile with
+   * `compileAsync` (`KHR_parallel_shader_compile`). Never rejects: whatever isn't compiled here
+   * compiles at the first frame, as before. Safe to call more than once.
+   */
+  async precompile(): Promise<void> {
+    if (!this.held || this.disposed) return;
+    const r = this.renderer;
+    const before = r.getRenderTarget();
+    const draws: {
+      scene: THREE.Object3D;
+      camera: THREE.Camera;
+      target: THREE.WebGLRenderTarget | null;
+    }[] = [];
+    let target: THREE.WebGLRenderTarget | null = before;
+    const recorder = new Proxy(r, {
+      get: (renderer, key) => {
+        if (key === "render")
+          return (scene: THREE.Object3D, camera: THREE.Camera) =>
+            void draws.push({ scene, camera, target });
+        if (key === "setRenderTarget")
+          return (t: THREE.WebGLRenderTarget | null) => void (target = t);
+        if (key === "getRenderTarget") return () => target;
+        if (
+          key === "clear" ||
+          key === "clearColor" ||
+          key === "clearDepth" ||
+          key === "clearStencil"
+        )
+          return () => {};
+        const value = Reflect.get(renderer, key, renderer);
+        return typeof value === "function" ? value.bind(renderer) : value;
+      },
+    });
+    const self = this as unknown as { renderer: THREE.WebGLRenderer };
+    try {
+      self.renderer = recorder;
+      this.recording = true;
+      this.renderOnce();
+    } catch {
+      // Recorded as far as it got.
+    } finally {
+      this.recording = false;
+      self.renderer = r;
+    }
+    try {
+      for (const d of draws) {
+        r.setRenderTarget(d.target);
+        await r.compileAsync(d.scene, d.camera);
+      }
+    } catch {
+      // Compiled at the first frame instead.
+    } finally {
+      r.setRenderTarget(before);
+    }
+    // Frames held until here: a resize or a texture arriving meanwhile would have drawn with
+    // programs still linking, and waited for them.
+    this.held = false;
+    if (!this.disposed) this.renderOnce();
+  }
+
   renderOnce(): void {
-    if (this.disposed) return;
+    if (this.disposed || (this.held && !this.recording)) return;
     const renderer = this.renderer;
     this.postMaterial.uniforms.uTime.value = this.time;
 
